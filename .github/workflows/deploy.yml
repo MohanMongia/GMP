@@ -2,7 +2,7 @@ name: Update IPO GMP & Deploy to GitHub Pages
 
 on:
   schedule:
-    - cron: '0 * * * *' # Every hour
+    - cron: '17 * * * *' # Runs at :17 past every hour (avoids top-of-the-hour GitHub delays)
   workflow_dispatch:     # Manual run button
   push:
     branches: [main]
