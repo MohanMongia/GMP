@@ -48,23 +48,46 @@ function isSmeRow(row) {
   return category.includes('SME') || name.includes('SME');
 }
 
-function isActiveOrUpcoming(row) {
+function isNotYetListed(row) {
   const rawStatus = stripHtml(
     row.Status || row['~status'] || row.status || row['~IPO_Status'] || ''
   ).toLowerCase();
   const rawName = stripHtml(row.Name || row['~ipo_name'] || '').toLowerCase();
+
+  // Exclude only if explicitly marked as already listed
+  if (/\blisted\b/.test(rawStatus) || /\blisted\b/.test(rawName)) {
+    return false;
+  }
+
+  // Keep if explicitly Open, Closing Today, Upcoming, Live, Closed, or Allotment
   const combined = `${rawStatus} ${rawName}`;
+  if (/\b(open|closing today|upcoming|live|closed|allotment)\b/.test(combined)) {
+    const listingDate = parseInvestorGainDate(row.Listing);
+    if (listingDate) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      // If listing date is strictly in the past, treat as already listed
+      if (listingDate.getTime() < today.getTime()) return false;
+    }
+    return true;
+  }
 
-  if (/\b(closed|listed|allotment)\b/.test(rawStatus)) return false;
-  if (/\b(closed|listed|allotment)\b/.test(rawName)) return false;
-  if (/\b(open|closing today|upcoming|live)\b/.test(combined)) return true;
+  // Fallback: keep if Listing date is today or in the future
+  const listingDate = parseInvestorGainDate(row.Listing);
+  if (listingDate) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return listingDate.getTime() >= today.getTime();
+  }
 
+  // Secondary fallback: keep if Close date is today or in the future
   const closeDate = parseInvestorGainDate(row.Close);
   if (closeDate) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     return closeDate.getTime() >= today.getTime();
   }
+
   return true;
 }
 
@@ -84,7 +107,7 @@ async function run() {
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
   const data = await res.json();
   const rawRows = data.reportTableData ?? data.data ?? [];
-  const filtered = rawRows.filter(isActiveOrUpcoming);
+  const filtered = rawRows.filter(isNotYetListed);
 
   const mainboard = [];
   const sme = [];
@@ -107,6 +130,7 @@ async function run() {
       lot: stripHtml(row.Lot) || '-',
       open: stripHtml(row.Open) || '-',
       close: stripHtml(row.Close) || '-',
+      listing: stripHtml(row.Listing) || '-',
       isSme: isSmeRow(row),
     };
 
