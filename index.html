@@ -11,7 +11,7 @@
         background: #0b0f19;
         color: #f1f5f9;
       }
-      main { max-width: 1180px; margin: 0 auto; padding: 28px 16px; }
+      main { max-width: 1240px; margin: 0 auto; padding: 28px 16px; }
       h1 { margin: 0; font-size: 24px; }
       .meta { margin: 6px 0 24px; font-size: 13px; color: #64748b; }
       h2 { font-size: 18px; margin: 28px 0 12px; color: #e2e8f0; }
@@ -56,16 +56,17 @@
                 <td>${r.lot}</td>
                 <td>${r.open}</td>
                 <td>${r.close}</td>
+                <td>${r.listing ?? '-'}</td>
               </tr>`;
             }).join('')
-          : `<tr><td colspan="9" class="empty">No active or upcoming IPOs found.</td></tr>`;
+          : `<tr><td colspan="10" class="empty">No active, upcoming, or unlisted closed IPOs found.</td></tr>`;
 
         return `<section>
           <h2>${title} <span>(${rows.length})</span></h2>
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>IPO</th><th>Price</th><th>GMP</th><th>GMP %</th><th>Est. Listing</th><th>Sub</th><th>Lot</th><th>Open</th><th>Close</th></tr>
+                <tr><th>IPO</th><th>Price</th><th>GMP</th><th>GMP %</th><th>Est. Listing</th><th>Sub</th><th>Lot</th><th>Open</th><th>Close</th><th>Listing</th></tr>
               </thead>
               <tbody>${body}</tbody>
             </table>
@@ -79,8 +80,8 @@
           document.getElementById('meta').textContent =
             `Last updated: ${new Date(data.updatedAt).toLocaleString()} · ${data.totalRawRows} total API rows`;
           document.getElementById('content').innerHTML =
-            renderTable('Active & Upcoming Mainboard IPOs', data.mainboard) +
-            renderTable('Active & Upcoming SME IPOs', data.sme);
+            renderTable('Mainboard IPOs (Open, Upcoming & Closed Unlisted)', data.mainboard) +
+            renderTable('SME IPOs (Open, Upcoming & Closed Unlisted)', data.sme);
         })
         .catch((err) => {
           document.getElementById('meta').textContent = 'Failed to load data.json: ' + err.message;
