@@ -43,52 +43,43 @@ function parseInvestorGainDate(raw) {
 }
 
 function isSmeRow(row) {
-  const category = stripHtml(row['~IPO_Category'] || row.Category || row.category || '').toUpperCase();
+  const category = stripHtml(
+    row['~IPO_Category'] || row.Category || row.category || ''
+  ).toUpperCase();
   const name = stripHtml(row.Name || row['~ipo_name'] || '').toUpperCase();
   return category.includes('SME') || name.includes('SME');
 }
 
-function isNotYetListed(row) {
+function deriveStatus(row) {
   const rawStatus = stripHtml(
     row.Status || row['~status'] || row.status || row['~IPO_Status'] || ''
   ).toLowerCase();
   const rawName = stripHtml(row.Name || row['~ipo_name'] || '').toLowerCase();
-
-  // Exclude only if explicitly marked as already listed
-  if (/\blisted\b/.test(rawStatus) || /\blisted\b/.test(rawName)) {
-    return false;
-  }
-
-  // Keep if explicitly Open, Closing Today, Upcoming, Live, Closed, or Allotment
   const combined = `${rawStatus} ${rawName}`;
-  if (/\b(open|closing today|upcoming|live|closed|allotment)\b/.test(combined)) {
-    const listingDate = parseInvestorGainDate(row.Listing);
-    if (listingDate) {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      // If listing date is strictly in the past, treat as already listed
-      if (listingDate.getTime() < today.getTime()) return false;
-    }
-    return true;
-  }
 
-  // Fallback: keep if Listing date is today or in the future
+  if (/\blisted\b/.test(combined)) return 'listed';
+  if (/\ballot(t)?ed|allotment\b/.test(combined)) return 'allotted';
+  if (/\bopen|closing today|live\b/.test(combined)) return 'open';
+  if (/\bupcoming\b/.test(combined)) return 'upcoming';
+  if (/\bclosed\b/.test(combined)) return 'closed';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const nowMs = today.getTime();
+
   const listingDate = parseInvestorGainDate(row.Listing);
-  if (listingDate) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return listingDate.getTime() >= today.getTime();
-  }
+  if (listingDate && listingDate.getTime() < nowMs) return 'listed';
 
-  // Secondary fallback: keep if Close date is today or in the future
   const closeDate = parseInvestorGainDate(row.Close);
-  if (closeDate) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return closeDate.getTime() >= today.getTime();
+  const openDate = parseInvestorGainDate(row.Open);
+
+  if (openDate && openDate.getTime() > nowMs) return 'upcoming';
+  if (closeDate && closeDate.getTime() < nowMs) return 'closed';
+  if (openDate && closeDate && openDate.getTime() <= nowMs && closeDate.getTime() >= nowMs) {
+    return 'open';
   }
 
-  return true;
+  return 'upcoming';
 }
 
 async function run() {
@@ -107,12 +98,8 @@ async function run() {
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
   const data = await res.json();
   const rawRows = data.reportTableData ?? data.data ?? [];
-  const filtered = rawRows.filter(isNotYetListed);
 
-  const mainboard = [];
-  const sme = [];
-
-  for (const row of filtered) {
+  const items = rawRows.map((row) => {
     const price = parsePrice(row['Price (₹)'] ?? row.Price);
     const gmpPct = parseFloatVal(row.gmp_percent_calc ?? row['~gmp_percent_calc']);
     const gmpVal =
@@ -120,7 +107,7 @@ async function run() {
     const estListing =
       price !== null && gmpVal !== null ? Number((price + gmpVal).toFixed(2)) : null;
 
-    const entry = {
+    return {
       name: stripHtml(row.Name || row['~ipo_name']),
       price,
       gmpPct,
@@ -131,26 +118,21 @@ async function run() {
       open: stripHtml(row.Open) || '-',
       close: stripHtml(row.Close) || '-',
       listing: stripHtml(row.Listing) || '-',
+      status: deriveStatus(row),
       isSme: isSmeRow(row),
     };
+  });
 
-    if (entry.isSme) sme.push(entry);
-    else mainboard.push(entry);
-  }
-
-  const byGmpDesc = (a, b) => (b.gmpPct ?? -Infinity) - (a.gmpPct ?? -Infinity);
-  mainboard.sort(byGmpDesc);
-  sme.sort(byGmpDesc);
+  items.sort((a, b) => (b.gmpPct ?? -Infinity) - (a.gmpPct ?? -Infinity));
 
   const payload = {
     updatedAt: new Date().toISOString(),
     totalRawRows: rawRows.length,
-    mainboard,
-    sme,
+    items,
   };
 
   writeFileSync('data.json', JSON.stringify(payload, null, 2));
-  console.log(`Saved data.json (${mainboard.length} Mainboard, ${sme.length} SME)`);
+  console.log(`Saved data.json with ${items.length} total IPOs`);
 }
 
 run().catch((err) => {
