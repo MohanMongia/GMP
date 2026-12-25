@@ -150,8 +150,8 @@
       ];
 
       const DEFAULT_STATE = {
-        categories: ['mainboard', 'sme'],
-        statuses: ['open', 'upcoming', 'allotted', 'closed'],
+        categories: [],
+        statuses: [],
       };
 
       function loadState() {
@@ -175,7 +175,6 @@
 
       function renderChips(containerId, options, activeList, onToggle) {
         const container = document.getElementById(containerId);
-        // Keep the label span
         const label = container.querySelector('.filter-label');
         container.innerHTML = '';
         container.appendChild(label);
@@ -209,7 +208,9 @@
 
         const filtered = allItems.filter((r) => {
           const cat = r.isSme ? 'sme' : 'mainboard';
-          return state.categories.includes(cat) && state.statuses.includes(r.status);
+          const catMatch = state.categories.length === 0 || state.categories.includes(cat);
+          const statusMatch = state.statuses.length === 0 || state.statuses.includes(r.status);
+          return catMatch && statusMatch;
         });
 
         document.getElementById('count-badge').textContent =
