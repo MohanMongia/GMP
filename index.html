@@ -11,11 +11,58 @@
         background: #0b0f19;
         color: #f1f5f9;
       }
-      main { max-width: 1240px; margin: 0 auto; padding: 28px 16px; }
+      main { max-width: 1280px; margin: 0 auto; padding: 28px 16px; }
       h1 { margin: 0; font-size: 24px; }
-      .meta { margin: 6px 0 24px; font-size: 13px; color: #64748b; }
-      h2 { font-size: 18px; margin: 28px 0 12px; color: #e2e8f0; }
-      h2 span { color: #64748b; font-weight: 400; }
+      .meta { margin: 6px 0 20px; font-size: 13px; color: #64748b; }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px 28px;
+        align-items: center;
+        padding: 14px 16px;
+        margin-bottom: 18px;
+        background: #111827;
+        border: 1px solid #1e293b;
+        border-radius: 10px;
+      }
+      .filter-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .filter-label {
+        font-size: 12px;
+        color: #94a3b8;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        margin-right: 4px;
+      }
+      .chip {
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid #334155;
+        background: #0f172a;
+        color: #94a3b8;
+        font-size: 13px;
+        cursor: pointer;
+        user-select: none;
+        transition: all 0.15s ease;
+      }
+      .chip:hover { border-color: #475569; color: #e2e8f0; }
+      .chip.active {
+        background: #1d4ed8;
+        border-color: #3b82f6;
+        color: #ffffff;
+        font-weight: 500;
+      }
+      .count-badge {
+        margin-left: auto;
+        font-size: 13px;
+        color: #94a3b8;
+      }
+
       .table-wrap {
         overflow-x: auto;
         border: 1px solid #1e293b;
@@ -29,59 +76,186 @@
       .pos { color: #4ade80; font-weight: 600; }
       .neg { color: #f87171; font-weight: 600; }
       .muted { color: #94a3b8; }
-      .empty { text-align: center; color: #64748b; padding: 20px; }
+      .empty { text-align: center; color: #64748b; padding: 24px; }
+
+      .pill {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+      .cat-mb { background: #1e3a8a; color: #93c5fd; }
+      .cat-sme { background: #4c1d95; color: #d8b4fe; }
+      .st-open { background: #064e3b; color: #6ee7b7; }
+      .st-upcoming { background: #1e3a8a; color: #93c5fd; }
+      .st-allotted { background: #713f12; color: #fde047; }
+      .st-closed { background: #334155; color: #e2e8f0; }
+      .st-listed { background: #3f3f46; color: #a1a1aa; }
     </style>
   </head>
   <body>
     <main>
       <h1>Live IPO GMP Tracker</h1>
       <p class="meta" id="meta">Loading data...</p>
-      <div id="content"></div>
+
+      <div class="controls">
+        <div class="filter-group" id="category-filters">
+          <span class="filter-label">Category</span>
+        </div>
+        <div class="filter-group" id="status-filters">
+          <span class="filter-label">Status</span>
+        </div>
+        <span class="count-badge" id="count-badge"></span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>IPO</th>
+              <th>Category</th>
+              <th>Status</th>
+              <th>Price</th>
+              <th>GMP</th>
+              <th>GMP %</th>
+              <th>Est. Listing</th>
+              <th>Sub</th>
+              <th>Lot</th>
+              <th>Open</th>
+              <th>Close</th>
+              <th>Listing</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
     </main>
 
     <script>
-      function renderTable(title, rows) {
-        const body = rows.length
-          ? rows.map((r) => {
-              const cls = (r.gmpVal ?? 0) > 0 ? 'pos' : (r.gmpVal ?? 0) < 0 ? 'neg' : 'muted';
-              const gmp = r.gmpVal !== null ? `${r.gmpVal >= 0 ? '+' : ''}₹${r.gmpVal}` : 'N/A';
-              const pct = r.gmpPct !== null ? `${r.gmpPct >= 0 ? '+' : ''}${r.gmpPct}%` : 'N/A';
-              return `<tr>
-                <td><strong>${r.name}</strong></td>
-                <td>${r.price !== null ? `₹${r.price}` : 'N/A'}</td>
-                <td class="${cls}">${gmp}</td>
-                <td class="${cls}">${pct}</td>
-                <td>${r.estListing !== null ? `₹${r.estListing}` : 'N/A'}</td>
-                <td>${r.sub}</td>
-                <td>${r.lot}</td>
-                <td>${r.open}</td>
-                <td>${r.close}</td>
-                <td>${r.listing ?? '-'}</td>
-              </tr>`;
-            }).join('')
-          : `<tr><td colspan="10" class="empty">No active, upcoming, or unlisted closed IPOs found.</td></tr>`;
+      const STORAGE_KEY = 'ipo_gmp_filters_v1';
 
-        return `<section>
-          <h2>${title} <span>(${rows.length})</span></h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>IPO</th><th>Price</th><th>GMP</th><th>GMP %</th><th>Est. Listing</th><th>Sub</th><th>Lot</th><th>Open</th><th>Close</th><th>Listing</th></tr>
-              </thead>
-              <tbody>${body}</tbody>
-            </table>
-          </div>
-        </section>`;
+      const CATEGORY_OPTIONS = [
+        { id: 'mainboard', label: 'Mainboard' },
+        { id: 'sme', label: 'SME' },
+      ];
+
+      const STATUS_OPTIONS = [
+        { id: 'open', label: 'Open' },
+        { id: 'upcoming', label: 'Upcoming' },
+        { id: 'allotted', label: 'Allotted' },
+        { id: 'closed', label: 'Closed' },
+        { id: 'listed', label: 'Listed' },
+      ];
+
+      const DEFAULT_STATE = {
+        categories: ['mainboard', 'sme'],
+        statuses: ['open', 'upcoming', 'allotted', 'closed'],
+      };
+
+      function loadState() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          if (saved && Array.isArray(saved.categories) && Array.isArray(saved.statuses)) {
+            return saved;
+          }
+        } catch {}
+        return { ...DEFAULT_STATE };
+      }
+
+      function saveState(state) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {}
+      }
+
+      let state = loadState();
+      let allItems = [];
+
+      function renderChips(containerId, options, activeList, onToggle) {
+        const container = document.getElementById(containerId);
+        // Keep the label span
+        const label = container.querySelector('.filter-label');
+        container.innerHTML = '';
+        container.appendChild(label);
+
+        options.forEach((opt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip' + (activeList.includes(opt.id) ? ' active' : '');
+          btn.textContent = opt.label;
+          btn.addEventListener('click', () => onToggle(opt.id));
+          container.appendChild(btn);
+        });
+      }
+
+      function toggleItem(list, id) {
+        return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+      }
+
+      function render() {
+        renderChips('category-filters', CATEGORY_OPTIONS, state.categories, (id) => {
+          state.categories = toggleItem(state.categories, id);
+          saveState(state);
+          render();
+        });
+
+        renderChips('status-filters', STATUS_OPTIONS, state.statuses, (id) => {
+          state.statuses = toggleItem(state.statuses, id);
+          saveState(state);
+          render();
+        });
+
+        const filtered = allItems.filter((r) => {
+          const cat = r.isSme ? 'sme' : 'mainboard';
+          return state.categories.includes(cat) && state.statuses.includes(r.status);
+        });
+
+        document.getElementById('count-badge').textContent =
+          `Showing ${filtered.length} of ${allItems.length}`;
+
+        const tbody = document.getElementById('tbody');
+        if (filtered.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="12" class="empty">No IPOs match the selected filters.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = filtered
+          .map((r) => {
+            const cls = (r.gmpVal ?? 0) > 0 ? 'pos' : (r.gmpVal ?? 0) < 0 ? 'neg' : 'muted';
+            const gmp = r.gmpVal !== null ? `${r.gmpVal >= 0 ? '+' : ''}₹${r.gmpVal}` : 'N/A';
+            const pct = r.gmpPct !== null ? `${r.gmpPct >= 0 ? '+' : ''}${r.gmpPct}%` : 'N/A';
+            const catPill = r.isSme
+              ? '<span class="pill cat-sme">SME</span>'
+              : '<span class="pill cat-mb">Mainboard</span>';
+            const stPill = `<span class="pill st-${r.status}">${r.status}</span>`;
+
+            return `<tr>
+              <td><strong>${r.name}</strong></td>
+              <td>${catPill}</td>
+              <td>${stPill}</td>
+              <td>${r.price !== null ? `₹${r.price}` : 'N/A'}</td>
+              <td class="${cls}">${gmp}</td>
+              <td class="${cls}">${pct}</td>
+              <td>${r.estListing !== null ? `₹${r.estListing}` : 'N/A'}</td>
+              <td>${r.sub}</td>
+              <td>${r.lot}</td>
+              <td>${r.open}</td>
+              <td>${r.close}</td>
+              <td>${r.listing ?? '-'}</td>
+            </tr>`;
+          })
+          .join('');
       }
 
       fetch('./data.json?t=' + Date.now())
         .then((res) => res.json())
         .then((data) => {
+          allItems = data.items ?? [...(data.mainboard ?? []), ...(data.sme ?? [])];
           document.getElementById('meta').textContent =
-            `Last updated: ${new Date(data.updatedAt).toLocaleString()} · ${data.totalRawRows} total API rows`;
-          document.getElementById('content').innerHTML =
-            renderTable('Mainboard IPOs (Open, Upcoming & Closed Unlisted)', data.mainboard) +
-            renderTable('SME IPOs (Open, Upcoming & Closed Unlisted)', data.sme);
+            `Last updated: ${new Date(data.updatedAt).toLocaleString()} · ${data.totalRawRows ?? allItems.length} total API rows`;
+          render();
         })
         .catch((err) => {
           document.getElementById('meta').textContent = 'Failed to load data.json: ' + err.message;
