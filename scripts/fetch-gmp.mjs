@@ -59,32 +59,39 @@ function deriveStatus(row) {
   ).toLowerCase();
   const rawName = stripHtml(row.Name || row['~ipo_name'] || '').toLowerCase();
 
-  // 1. Trust explicit Status field first if present
+  // 1. Trust explicit Status field if present
   if (/\blisted\b/.test(rawStatus)) return 'listed';
   if (/\b(allotted|alloted|allotment)\b/.test(rawStatus)) return 'allotted';
   if (/\bupcoming\b/.test(rawStatus)) return 'upcoming';
   if (/\b(open|closing today|live)\b/.test(rawStatus)) return 'open';
   if (/\bclosed\b/.test(rawStatus)) return 'closed';
 
-  // 2. Date-based classification (most reliable when Status is missing or embedded in HTML)
+  // 2. Date-based classification (with BoA Dt for allotted)
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const nowMs = today.getTime();
 
   const openDate = parseInvestorGainDate(row.Open);
   const closeDate = parseInvestorGainDate(row.Close);
+  const boaDate = parseInvestorGainDate(row['BoA Dt'] || row.BoA || row.Allotment);
   const listingDate = parseInvestorGainDate(row.Listing);
 
   if (listingDate && listingDate.getTime() < nowMs) return 'listed';
+
+  // Check Name badge specifically for "allotted/allotment" before falling back to "closed"
+  if (/\b(allotted|alloted|allotment)\b/.test(rawName)) return 'allotted';
+
   if (openDate && openDate.getTime() > nowMs) return 'upcoming';
   if (openDate && closeDate && openDate.getTime() <= nowMs && closeDate.getTime() >= nowMs) {
     return 'open';
   }
+  if (boaDate && boaDate.getTime() <= nowMs) {
+    return 'allotted';
+  }
   if (closeDate && closeDate.getTime() < nowMs) return 'closed';
 
-  // 3. Fallback: check rawName text badges
+  // 3. Remaining fallback badge checks on Name
   if (/\blisted\b/.test(rawName)) return 'listed';
-  if (/\b(allotted|alloted|allotment)\b/.test(rawName)) return 'allotted';
   if (/\bupcoming\b/.test(rawName)) return 'upcoming';
   if (/\b(open|closing today|live)\b/.test(rawName)) return 'open';
   if (/\bclosed\b/.test(rawName)) return 'closed';
