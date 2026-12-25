@@ -31,10 +31,13 @@ function parseFloatVal(raw) {
 function parseInvestorGainDate(raw) {
   const text = stripHtml(raw).replace(/,/g, '').trim();
   if (!text || text === '-') return null;
+
+  // Handle "28-Dec" or "28 Dec" (no year)
   const noYearMatch = text.match(/^(\d{1,2})[\s-]+([A-Za-z]{3,9})$/);
   const normalized = noYearMatch
     ? `${noYearMatch[1]} ${noYearMatch[2]} ${new Date().getFullYear()}`
     : text.replace(/-/g, ' ');
+
   const ts = Date.parse(normalized);
   if (Number.isNaN(ts)) return null;
   const d = new Date(ts);
@@ -55,29 +58,36 @@ function deriveStatus(row) {
     row.Status || row['~status'] || row.status || row['~IPO_Status'] || ''
   ).toLowerCase();
   const rawName = stripHtml(row.Name || row['~ipo_name'] || '').toLowerCase();
-  const combined = `${rawStatus} ${rawName}`;
 
-  if (/\blisted\b/.test(combined)) return 'listed';
-  if (/\ballot(t)?ed|allotment\b/.test(combined)) return 'allotted';
-  if (/\bopen|closing today|live\b/.test(combined)) return 'open';
-  if (/\bupcoming\b/.test(combined)) return 'upcoming';
-  if (/\bclosed\b/.test(combined)) return 'closed';
+  // 1. Trust explicit Status field first if present
+  if (/\blisted\b/.test(rawStatus)) return 'listed';
+  if (/\b(allotted|alloted|allotment)\b/.test(rawStatus)) return 'allotted';
+  if (/\bupcoming\b/.test(rawStatus)) return 'upcoming';
+  if (/\b(open|closing today|live)\b/.test(rawStatus)) return 'open';
+  if (/\bclosed\b/.test(rawStatus)) return 'closed';
 
+  // 2. Date-based classification (most reliable when Status is missing or embedded in HTML)
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const nowMs = today.getTime();
 
-  const listingDate = parseInvestorGainDate(row.Listing);
-  if (listingDate && listingDate.getTime() < nowMs) return 'listed';
-
-  const closeDate = parseInvestorGainDate(row.Close);
   const openDate = parseInvestorGainDate(row.Open);
+  const closeDate = parseInvestorGainDate(row.Close);
+  const listingDate = parseInvestorGainDate(row.Listing);
 
+  if (listingDate && listingDate.getTime() < nowMs) return 'listed';
   if (openDate && openDate.getTime() > nowMs) return 'upcoming';
-  if (closeDate && closeDate.getTime() < nowMs) return 'closed';
   if (openDate && closeDate && openDate.getTime() <= nowMs && closeDate.getTime() >= nowMs) {
     return 'open';
   }
+  if (closeDate && closeDate.getTime() < nowMs) return 'closed';
+
+  // 3. Fallback: check rawName text badges
+  if (/\blisted\b/.test(rawName)) return 'listed';
+  if (/\b(allotted|alloted|allotment)\b/.test(rawName)) return 'allotted';
+  if (/\bupcoming\b/.test(rawName)) return 'upcoming';
+  if (/\b(open|closing today|live)\b/.test(rawName)) return 'open';
+  if (/\bclosed\b/.test(rawName)) return 'closed';
 
   return 'upcoming';
 }
